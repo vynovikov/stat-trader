@@ -3,13 +3,14 @@ from typing import List, Tuple
 
 from domain.models.order import Order
 from domain.models.TPSL import TPSL
+from domain.models.decision import Decision
+from domain.models.report import Report
 from domain.types.candle import Candle
 from domain.types.candle_action import CandleAction
 from domain.types.direction import Direction
 from domain.types.market_action import MarketAction
 from domain.types.background import Background
 from domain.types.entrypoint import Entrypoint
-from domain.types.power import Power
 
 
 class StrategyOperatorFlat(ABC):
@@ -104,7 +105,7 @@ class StrategyOperatorFlat(ABC):
         ) -> bool: ...
 
     @abstractmethod
-    def is_higher_breakthrough(
+    def is_upper_breakthrough(
         self,
         candle: Candle,
         higher_edge:float,
@@ -141,6 +142,20 @@ class StrategyOperatorFlat(ABC):
         higher_edge:float,
         margin: float,
         ) -> bool: ...
+
+    @abstractmethod
+    def is_lower_edge_expanded(
+        self,
+        last_two_candles: List[Candle],
+        lower_edge:float,
+    ) -> bool: ...
+
+    @abstractmethod
+    def is_higher_edge_expanded(
+        self,
+        last_two_candles: List[Candle],
+        higher_edge:float,
+    ) -> bool: ...
 
     @abstractmethod
     def initial_params_downtrend(
@@ -204,6 +219,19 @@ class StrategyOperatorFlat(ABC):
     @abstractmethod
     def is_codirectional(
         self,
-        state: str,
+        candle: Candle,
+        lower_edge:float,
+        higher_edge:float,
         background: Background,
     ) -> bool: ...
+
+    @abstractmethod
+    def decisions(
+        self,
+        engine_id: str,
+        current_state_id: str,
+        last_state_id: str,
+        orders: List[Order],
+        tpsl:TPSL,
+        report: Report,
+    ) -> List[Decision]: ...

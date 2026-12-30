@@ -14,6 +14,7 @@ from domain.types.candle_action import CandleAction
 from domain.types.candle import Candle
 from domain.types.market_action import MarketAction
 from domain.types.entrypoint import Entrypoint
+from domain.types.order_type import OrderType
 from services.metric_repository.interface import MetricRepository
 from services.counter_operator.interface import CounterOperator
 from services.parameters_store.interface import ParametersStore
@@ -63,8 +64,11 @@ class TradeEngineFlat(StateMachine):
     not_ready = State(initial=True)
     idle_inside = State()
 
-    initial_lower_breakthrough = State()
-    initial_upper_breakthrough = State()
+    initial_lower_breakthrough_co = State()
+    initial_upper_breakthrough_co = State()
+
+    initial_lower_breakthrough_counter = State()
+    initial_upper_breakthrough_counter = State()
 
     upper_consolidation = State()
     lower_consolidation = State()
@@ -79,14 +83,18 @@ class TradeEngineFlat(StateMachine):
     initial_on_full_on_downtrend = State()
 
     cooldown = State()
+    finish = State()
 
     # Transitions
     warmed_up = not_ready.to(idle_inside)
 
     cooled_down = cooldown.to(idle_inside)
 
-    initial_lower_breakthrough_ts = idle_inside.to(initial_lower_breakthrough)
-    initial_upper_breakthrough_ts = idle_inside.to(initial_upper_breakthrough)
+    initial_lower_breakthrough_co_transmition = idle_inside.to(initial_lower_breakthrough_co)
+    initial_upper_breakthrough_co_transmition = idle_inside.to(initial_upper_breakthrough_co)
+
+    initial_lower_breakthrough_counter_transmition = idle_inside.to(initial_lower_breakthrough_counter)
+    initial_upper_breakthrough_counter_transmition = idle_inside.to(initial_upper_breakthrough_counter)
 
     secondary_order_triggered = (
         upper_consolidation.to(initial_on_full_on_downtrend) |
@@ -96,34 +104,34 @@ class TradeEngineFlat(StateMachine):
     subsequent_lower_breakthrough_ts = initial_on_full_off_uptrend.to(subsequent_lower_breakthrough)
     subsequent_upper_breakthrough_ts = initial_on_full_off_downtrend.to(subsequent_upper_breakthrough)
 
-    entrypoint_uptrend_full = initial_lower_breakthrough.to(initial_on_full_off_uptrend)
-    entrypoint_downtrend_full = initial_upper_breakthrough.to(initial_on_full_off_downtrend)
+    entrypoint_uptrend_full = initial_lower_breakthrough_co.to(initial_on_full_off_uptrend)
+    entrypoint_downtrend_full = initial_upper_breakthrough_co.to(initial_on_full_off_downtrend)
 
-    orders_cancelled = initial_lower_breakthrough.to(idle_inside) | initial_upper_breakthrough.to(idle_inside)
+    orders_cancelled = initial_lower_breakthrough_co.to(idle_inside) | initial_upper_breakthrough_co.to(idle_inside)
 
-    back_inside_uptrend_initial = initial_lower_breakthrough.to(initial_on_full_off_uptrend)
-    back_inside_downtrend_initial = initial_upper_breakthrough.to(initial_on_full_off_downtrend)
+    back_inside_uptrend_initial = initial_lower_breakthrough_co.to(initial_on_full_off_uptrend)
+    back_inside_downtrend_initial = initial_upper_breakthrough_co.to(initial_on_full_off_downtrend)
 
     back_inside_idle = (
-        initial_lower_breakthrough.to(idle_inside) |
-        initial_upper_breakthrough.to(idle_inside)
+        initial_lower_breakthrough_counter.to(idle_inside) |
+        initial_upper_breakthrough_counter.to(idle_inside)
     )
 
     back_inside_uptrend_subsequent = subsequent_lower_breakthrough.to(initial_on_full_on_uptrend)
     back_inside_downtrend_subsequent = subsequent_upper_breakthrough.to(initial_on_full_on_downtrend)
 
     consolidate = (
-        initial_upper_breakthrough.to(upper_consolidation) |
-        initial_lower_breakthrough.to(lower_consolidation) |
+        initial_upper_breakthrough_co.to(upper_consolidation) |
+        initial_lower_breakthrough_co.to(lower_consolidation) |
         subsequent_upper_breakthrough.to(upper_consolidation) |
         subsequent_lower_breakthrough.to(lower_consolidation)
     )
 
     TP_triggered = (
-        initial_on_full_off_uptrend.to(cooldown) |
-        initial_on_full_off_downtrend.to(cooldown) |
-        initial_on_full_on_uptrend.to(cooldown) |
-        initial_on_full_on_downtrend.to(cooldown)
+        initial_on_full_off_uptrend.to(finish) |
+        initial_on_full_off_downtrend.to(finish) |
+        initial_on_full_on_uptrend.to(finish) |
+        initial_on_full_on_downtrend.to(finish)
     )
 
     SL_triggered = (
@@ -133,7 +141,15 @@ class TradeEngineFlat(StateMachine):
         initial_on_full_on_downtrend.to(cooldown)
     )
 
-    def on_enter_initial_lower_breakthrough(self):
+    new_order_on_same_candle_upper = (
+        finish.to(initial_upper_breakthrough_co)
+    )
+
+    new_order_on_same_candle_lower = (
+        finish.to(initial_lower_breakthrough_co)
+    )
+
+    def on_enter_initial_lower_breakthrough_co(self):
         """
         Actions to perform when entering uptrend state.
         """
@@ -160,7 +176,9 @@ class TradeEngineFlat(StateMachine):
             action=CandleAction.BUY,
             time=last_candle.close_time - timedelta(minutes=5),
             entry=last_candle.close,
-            volume=volume
+            volume=volume,
+            order_type=OrderType.MARKET,
+            is_triggered=True,
         )
 
         tpsl=TPSL(
@@ -172,7 +190,7 @@ class TradeEngineFlat(StateMachine):
         self.parameters_store.add_order(order=order)
         self.parameters_store.set_tpsl(tpsl=tpsl)
 
-    def on_enter_initial_upper_breakthrough(self):
+    def on_enter_initial_upper_breakthrough_co(self):
         """
         Actions to perform when upper edge breakthrough.
         """
@@ -198,7 +216,9 @@ class TradeEngineFlat(StateMachine):
             action=CandleAction.SELL,
             time=last_candle.close_time - timedelta(minutes=5),
             entry=last_candle.close,
-            volume=volume
+            volume=volume,
+            order_type=OrderType.MARKET,
+            is_triggered=True,
         )
 
         tpsl=TPSL(
@@ -213,10 +233,9 @@ class TradeEngineFlat(StateMachine):
     def on_enter_initial_on_full_off_downtrend(self):
         last_two_candles=self.window_operator.last_n_candles(2)
 
-        if (
-            last_two_candles[0].is_UP() and
-            last_two_candles[1].is_DOWN()  and
-            last_two_candles[0].close > self.parameters_store.higher_edge()
+        if self.strategy_operator.is_higher_edge_expanded(
+            last_two_candles=last_two_candles,
+            higher_edge=self.parameters_store.higher_edge(),
         ):
             new_high=last_two_candles[0].close
             self.parameters_store.set_higher_edge(new_high)
@@ -224,10 +243,9 @@ class TradeEngineFlat(StateMachine):
     def on_enter_initial_on_full_off_uptrend(self):
         last_two_candles=self.window_operator.last_n_candles(2)
 
-        if (
-            last_two_candles[0].is_DOWN() and
-            last_two_candles[1].is_UP()  and
-            last_two_candles[0].close < self.parameters_store.lower_edge()
+        if self.strategy_operator.is_lower_edge_expanded(
+            last_two_candles=last_two_candles,
+            lower_edge=self.parameters_store.lower_edge(),
         ):
             new_low=last_two_candles[0].close
             self.parameters_store.set_lower_edge(new_low)
@@ -253,7 +271,9 @@ class TradeEngineFlat(StateMachine):
             action=CandleAction.SELL,
             time=last_candle.close_time - timedelta(minutes=5),
             entry=last_candle.high+self.parameters_store.spread(),
-            volume=volume
+            volume=volume,
+            order_type=OrderType.LIMIT,
+            is_triggered=False,
         )
 
         self.parameters_store.add_order(order=order)
@@ -292,7 +312,9 @@ class TradeEngineFlat(StateMachine):
             action=CandleAction.BUY,
             time=last_candle.close_time - timedelta(minutes=5),
             entry=last_candle.low-self.parameters_store.spread(),
-            volume=volume
+            volume=volume,
+            order_type=OrderType.LIMIT,
+            is_triggered=False,
         )
 
         self.parameters_store.add_order(order=order)
@@ -309,6 +331,76 @@ class TradeEngineFlat(StateMachine):
         )
 
         self.parameters_store.set_tpsl(tpsl=tpsl)
+
+    def on_enter_initial_on_full_on_downtrend(self):
+        last_order = self.parameters_store.orders()[-1]
+
+        triggered_order = Order(
+            action=last_order.action,
+            entry=last_order.entry,
+            time=last_order.time,
+            volume=last_order.volume,
+            order_type=OrderType.LIMIT,
+            is_triggered=True,
+        )
+
+        self.parameters_store.delete_order(1)
+        self.parameters_store.add_order(triggered_order)
+
+
+    def on_enter_initial_on_full_on_uptrend(self):
+        last_order = self.parameters_store.orders()[-1]
+
+        triggered_order = Order(
+            action=last_order.action,
+            entry=last_order.entry,
+            time=last_order.time,
+            volume=last_order.volume,
+            order_type=OrderType.LIMIT,
+            is_triggered=True,
+        )
+
+        self.parameters_store.delete_order(1)
+        self.parameters_store.add_order(triggered_order)
+
+    def on_enter_finish(self):
+        """
+        Actions to perform when entering off_market cooldown state.
+        """
+
+        orders = self.parameters_store.orders()
+        last_candle = self.window_operator.last_n_candles(n=1)
+        history_candles = self.history_operator.get()
+
+        old_deposit = self.parameters_store.deposit()
+        for order in orders:
+            price_change, deposit_change = self.strategy_operator.on_market_profit(
+                candle=last_candle[0],
+                order=order,
+                tpsl=self.parameters_store.tpsl()
+            )
+
+            self.parameters_store.set_deposit(deposit=old_deposit + deposit_change)
+
+        reason = self.strategy_operator.reason(
+            order=orders[-1],
+            tpsl=self.parameters_store.tpsl(),
+            price_change=price_change,
+            is_cancelled=False,
+        )
+
+        report = self.report_operator.report(
+            candles=history_candles,
+            orders=orders,
+            tpsl=self.parameters_store.tpsl(),
+            reason=reason,
+            profit=deposit_change,
+        )
+
+        self.parameters_store.set_report(report=report)
+        self.history_operator.clear()
+        self.parameters_store.orders_reset()
+        self.parameters_store.tpsl_reset()
 
     def on_enter_cooldown(self):
         """
@@ -345,7 +437,6 @@ class TradeEngineFlat(StateMachine):
         )
 
         self.parameters_store.set_report(report=report)
-
         self.history_operator.clear()
         self.counter_operator.cooldown_set()
         self.parameters_store.orders_reset()
@@ -409,7 +500,7 @@ class TradeEngineFlat(StateMachine):
             log_string=log_string
         )
 
-    def handle_first(self, trade_unit: Trade_unit) -> Decision:
+    def handle_first(self, trade_unit: Trade_unit) -> List[Decision]:
         """
         Handle a new candle and make decisions based on the current state.
         """
@@ -435,7 +526,7 @@ class TradeEngineFlat(StateMachine):
             case "idle_inside":
                 self.last_state_id = self.current_state_value
 
-                is_higher_breakthrough=self.strategy_operator.is_higher_breakthrough(
+                is_upper_breakthrough=self.strategy_operator.is_upper_breakthrough(
                     candle=candle,
                     higher_edge=self.parameters_store.higher_edge(),
                 )
@@ -446,11 +537,11 @@ class TradeEngineFlat(StateMachine):
                 )
 
                 match True:
-                    case _ if is_higher_breakthrough:
-                        self.send("initial_upper_breakthrough_ts")
+                    case _ if is_upper_breakthrough:
+                        self.send("initial_upper_breakthrough_co_transmition")
 
                     case _ if is_lower_breakthrough:
-                        self.send("initial_lower_breakthrough_ts")
+                        self.send("initial_lower_breakthrough_co_transmition")
 
 
             case "cooldown":
@@ -461,14 +552,12 @@ class TradeEngineFlat(StateMachine):
                     self.send("cooled_down")
 
 
-            case "initial_lower_breakthrough" | "initial_upper_breakthrough":
+            case (
+                "initial_lower_breakthrough_co" |
+                "initial_upper_breakthrough_co"
+            ):
                 self.last_state_id = self.current_state_value
                 self.history_operator.add(candle)
-
-                is_codirectional=self.strategy_operator.is_codirectional(
-                    state=str(self.current_state_value),
-                    background=self.parameters_store.background()
-                )
 
                 is_moved_back_uptrend = self.strategy_operator.is_moved_back_uptrend(
                     candle=candle,
@@ -495,17 +584,54 @@ class TradeEngineFlat(StateMachine):
                 )
 
                 match True:
-                    case _ if is_moved_back_uptrend and is_codirectional:
+                    case _ if is_moved_back_uptrend:
                         self.send("back_inside_uptrend_initial")
 
-                    case _ if is_moved_back_downtrend and is_codirectional:
+                    case _ if is_moved_back_downtrend:
                         self.send("back_inside_downtrend_initial")
-
-                    case _ if is_moved_back_uptrend or is_moved_back_downtrend:
-                        self.send("back_inside_idle")
 
                     case _ if is_consolidated_higher or is_consolidated_lower:
                         self.send("consolidate")
+
+            case (
+                "initial_lower_breakthrough_counter" |
+                "initial_upper_breakthrough_counter"
+            ):
+                last_two_candles=self.window_operator.last_n_candles(2)
+
+                is_moved_back_downtrend = self.strategy_operator.is_moved_back_downtrend(
+                    candle=candle,
+                    higher_edge=self.parameters_store.higher_edge(),
+                )
+
+                is_moved_back_uptrend = self.strategy_operator.is_moved_back_uptrend(
+                    candle=candle,
+                    lower_edge=self.parameters_store.lower_edge(),
+                )
+
+                is_higher_edge_expanded=self.strategy_operator.is_higher_edge_expanded(
+                    last_two_candles=last_two_candles,
+                    higher_edge=self.parameters_store.higher_edge(),
+                )
+
+                is_lower_edge_expanded=self.strategy_operator.is_lower_edge_expanded(
+                    last_two_candles=last_two_candles,
+                    lower_edge=self.parameters_store.higher_edge(),
+                )
+
+
+                match True:
+                    case _ if is_moved_back_downtrend and is_higher_edge_expanded:
+                        new_high=last_two_candles[0].close
+                        self.parameters_store.set_higher_edge(new_high)
+
+                        self.send("back_inside_idle")
+
+                    case _ if is_moved_back_uptrend and is_lower_edge_expanded:
+                        new_low=last_two_candles[0].close
+                        self.parameters_store.set_lower_edge(new_low)
+
+                        self.send("back_inside_idle")
 
             case (
              "upper_consolidation" |
@@ -530,7 +656,6 @@ class TradeEngineFlat(StateMachine):
                 "initial_on_full_on_uptrend"
             ):
                 self.last_state_id = self.current_state_value
-
                 self.history_operator.add(candle)
 
                 is_sl_triggered = self.strategy_operator.is_sl_triggered(
@@ -545,7 +670,7 @@ class TradeEngineFlat(StateMachine):
                     candle=candle,
                 )
 
-                is_higher_breakthrough = self.strategy_operator.is_higher_breakthrough(
+                is_upper_breakthrough = self.strategy_operator.is_upper_breakthrough(
                     candle=candle,
                     higher_edge=self.parameters_store.higher_edge(),
                 )
@@ -556,7 +681,7 @@ class TradeEngineFlat(StateMachine):
                 )
 
                 match True:
-                    case _ if is_higher_breakthrough and str(self.current_state_value)=="initial_on_full_off_downtrend":
+                    case _ if is_upper_breakthrough and str(self.current_state_value)=="initial_on_full_off_downtrend":
                         self.send("subsequent_upper_breakthrough_ts")
 
                     case _ if is_lower_breakthrough and str(self.current_state_value)=="initial_on_full_off_uptrend":
@@ -584,19 +709,19 @@ class TradeEngineFlat(StateMachine):
 
         return self.handle_second(candle)
 
-    def handle_second(self, candle: Candle) -> Decision:
+    def handle_second(self, candle: Candle) -> List[Decision]:
         """
         Handle a new candle and make decisions based on the current state.
         """
 
         match self.current_state_value:
-            case "idle_inside" if self.last_state_id not in [
+            case "finish" | "idle_inside" if self.last_state_id not in [
                 "initial_lower_breakthrough",
                 "initial_upper_breakthrough",
             ]:
                 self.last_state_id = self.current_state_value
 
-                is_higher_breakthrough=self.strategy_operator.is_higher_breakthrough(
+                is_upper_breakthrough=self.strategy_operator.is_upper_breakthrough(
                     candle=candle,
                     higher_edge=self.parameters_store.higher_edge(),
                 )
@@ -606,45 +731,36 @@ class TradeEngineFlat(StateMachine):
                     lower_edge=self.parameters_store.lower_edge(),
                 )
 
+                is_codirectional=self.strategy_operator.is_codirectional(
+                    candle=candle,
+                    lower_edge=self.parameters_store.lower_edge(),
+                    higher_edge=self.parameters_store.higher_edge(),
+                    background=self.parameters_store.background()
+                )
+
                 match True:
-                    case _ if is_higher_breakthrough:
-                        self.send("initial_upper_breakthrough_ts")
+                    case _ if is_upper_breakthrough and is_codirectional==True:
+                        self.send("initial_upper_breakthrough_co_transmition")
 
-                    case _ if is_lower_breakthrough:
-                        self.send("initial_lower_breakthrough_ts")
+                    case _ if is_lower_breakthrough and is_codirectional==True:
+                        self.send("initial_lower_breakthrough_co_transmition")
 
-            case (
-                "initial_on_full_off_downtrend" |
-                "initial_on_full_off_uptrend"
-            ) if self.last_state_id not in [
-                "initial_on_full_off_downtrend",
-                "initial_on_full_off_uptrend"
-            ]:
-                self.history_operator.add(candle=candle)
+                    case _ if is_upper_breakthrough and is_codirectional==False:
+                        self.send("initial_upper_breakthrough_counter_transmition")
 
-        order=Order()
-        tpsl=TPSL()
+                    case _ if is_lower_breakthrough and is_codirectional==False:
+                        self.send("initial_lower_breakthrough_counter_transmition")
 
-        action = self.strategy_operator.action(
+        decisions=self.strategy_operator.decisions(
+            engine_id=self.parameters_store.engine_service_name(),
             current_state_id=str(self.current_state_value),
             last_state_id=self.last_state_id,
-            background=self.parameters_store.background(),
+            orders=self.parameters_store.orders(),
+            tpsl=self.parameters_store.tpsl(),
+            report=self.parameters_store.report(),
         )
 
-        if action!=MarketAction.HOLD:
-            order=self.parameters_store.orders()[-1]
-            tpsl=self.parameters_store.tpsl()
-
-
-        report = self.parameters_store.report()
-
-        return Decision(
-            engine_id=self.parameters_store.engine_service_name(),
-            order=order,
-            tpsl=tpsl,
-            action=action,
-            report=report,
-        )
+        return decisions
 
     def deposit(self) -> float:
         return self.parameters_store.deposit()

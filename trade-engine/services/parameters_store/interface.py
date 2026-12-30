@@ -14,6 +14,9 @@ class ParametersStore(ABC):
     def add_order(self, order: Order) -> None: ...
 
     @abstractmethod
+    def delete_order(self, order_index: int) -> None: ...
+
+    @abstractmethod
     def orders(self) -> List[Order]: ...
 
     @abstractmethod

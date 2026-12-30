@@ -7,8 +7,8 @@ from domain.types.market_action import MarketAction
 
 
 class Decision(NamedTuple):
-    engine_id: str
-    order: Order
-    tpsl: TPSL
-    action: MarketAction
-    report: Report
+    engine_id: str =""
+    order: Order = Order()
+    tpsl: TPSL = TPSL()
+    action: MarketAction = MarketAction.HOLD
+    report: Report = Report()

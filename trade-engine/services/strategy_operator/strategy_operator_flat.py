@@ -5,11 +5,12 @@ from logging import LoggerAdapter
 from domain.constants.constants import Constants
 from domain.models.order import Order
 from domain.models.TPSL import TPSL
+from domain.models.decision import Decision
+from domain.models.report import Report
 from domain.types.candle import Candle
 from domain.types.candle_action import CandleAction
 from domain.types.direction import Direction
 from domain.types.market_action import MarketAction
-from domain.types.power import Power
 from domain.types.background import Background
 from domain.types.entrypoint import Entrypoint
 from services.bookkeeper.interface import Bookkeeper
@@ -353,7 +354,7 @@ class StrategyOperatorFlatImpl(StrategyOperatorFlat):
             candle.close<higher_edge
         )
 
-    def is_higher_breakthrough(
+    def is_upper_breakthrough(
         self,
         candle: Candle,
         higher_edge:float,
@@ -403,6 +404,30 @@ class StrategyOperatorFlatImpl(StrategyOperatorFlat):
         return (
             candle.is_UP() and
             candle.close>edge
+        )
+
+    def is_lower_edge_expanded(
+        self,
+        last_two_candles: List[Candle],
+        lower_edge:float,
+    ) -> bool:
+
+        return (
+            last_two_candles[0].is_DOWN() and
+            last_two_candles[1].is_UP()  and
+            last_two_candles[0].close < lower_edge
+        )
+
+    def is_higher_edge_expanded(
+        self,
+        last_two_candles: List[Candle],
+        higher_edge:float,
+    ) -> bool:
+
+        return (
+            last_two_candles[0].is_UP() and
+            last_two_candles[1].is_DOWN()  and
+            last_two_candles[0].close > higher_edge
         )
 
     def is_breakthrough_consolidated(
@@ -554,13 +579,60 @@ class StrategyOperatorFlatImpl(StrategyOperatorFlat):
 
     def is_codirectional(
         self,
-        state: str,
+        candle: Candle,
+        lower_edge:float,
+        higher_edge:float,
         background: Background,
     ) -> bool:
 
         return (
-          (state == "initial_upper_breakthrough" and background<=0) or
-          (state == "initial_lower_breakthrough" and background>=0) or
-          (state == "upper_consolidation" and background<=0) or
-          (state == "lower_consolidation" and background>=0)
+          (candle.close > higher_edge and background<=0) or
+          (candle.close < lower_edge and background>=0)
         )
+
+    def decisions(
+        self,
+        engine_id: str,
+        current_state_id: str,
+        last_state_id: str,
+        orders: List[Order],
+        tpsl:TPSL,
+        report: Report,
+    ) -> List[Decision]:
+        decisions:List[Decision] = []
+
+        match current_state_id:
+            case (
+                "initial_upper_breakthrough_co" |
+                "initial_lower_breakthrough_co"
+            ) if last_state_id == "finish":
+
+                decisions.append(Decision(
+                    engine_id=engine_id,
+                    order=orders[-1] ,
+                    tpsl=tpsl,
+                    action=MarketAction.CLOSE,
+                    report=report,
+                ))
+            case (
+                "initial_upper_breakthrough_co" |
+                "initial_lower_breakthrough_co"
+            ):
+                decisions.append(Decision(
+                    engine_id=engine_id,
+                    order=orders[-1],
+                    tpsl=tpsl,
+                    action=MarketAction.OPEN,
+                    report=report,
+                ))
+
+            case _:
+                decisions.append(Decision(
+                    engine_id=engine_id,
+                    order=Order(),
+                    tpsl=TPSL(),
+                    action=MarketAction.HOLD,
+                    report=Report(),
+                ))
+
+        return decisions

@@ -63,6 +63,9 @@ class ParametersStoreImpl(ParametersStore):
     def add_order(self, order: Order) -> None:
         self.orders_value.append(order)
 
+    def delete_order(self, order_index: int) -> None:
+        del(self.orders_value[order_index])
+
     def orders(self) -> List[Order]:
         return self.orders_value
 

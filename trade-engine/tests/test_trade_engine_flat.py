@@ -10,11 +10,13 @@ from domain.models.order import Order
 from domain.models.TPSL import TPSL
 from domain.models.report import Report
 from domain.models.trade_unit import Trade_unit
+from domain.models.decision import Decision
 from domain.types.background import Background
 from domain.types.power import Power
 from domain.types.candle import Candle
 from domain.types.candle_action import CandleAction
 from domain.types.market_action import MarketAction
+from domain.types.order_type import OrderType
 from services.bookkeeper.leveraged_bookkeeper import LeveragedBookkeeper
 from services.counter_operator.counter_operator import CounterOperatorImpl
 from services.history_operator.history_operator import HistoryOperatorImpl
@@ -75,10 +77,16 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 1000,
-        "expected_desicion_action": MarketAction.HOLD,
-        "expected_desicion_order": Order(),
-        "expected_desicion_TPSL": TPSL(),
-        "expected_desicion_report": Report(),
+        "expected_desicions": [
+            Decision(
+                engine_id="",
+                action=MarketAction.HOLD,
+                order=Order(),
+                tpsl=TPSL(),
+                report=Report(),
+
+            )
+        ],
     },
     {
         "name": "1. Not_ready -> idle_inside",
@@ -144,10 +152,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 1000,
-        "expected_desicion_action": MarketAction.HOLD,
-        "expected_desicion_order": Order(),
-        "expected_desicion_TPSL": TPSL(),
-        "expected_desicion_report": Report(),
+        "expected_desicions": [
+            Decision(
+                engine_id="",
+                action=MarketAction.HOLD,
+                order=Order(),
+                tpsl=TPSL(),
+                report=Report(),
+            )
+        ],
     },
     {
         "name": "2. Not_ready -> off_market. No entrypoint",
@@ -228,10 +241,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 1000,
-        "expected_desicion_action": MarketAction.HOLD,
-        "expected_desicion_order": Order(),
-        "expected_desicion_TPSL": TPSL(),
-        "expected_desicion_report": Report(),
+        "expected_desicions": [
+            Decision(
+                engine_id="",
+                action=MarketAction.HOLD,
+                order=Order(),
+                tpsl=TPSL(),
+                report=Report(),
+            )
+        ],
     },
     {
         "name": "3. Not_ready -> initial_upper_breakthrough. Background is co-directional",
@@ -310,7 +328,7 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_lower_edge": 100.4,
         "expected_states": [
             "not_ready",
-            "initial_upper_breakthrough",
+            "initial_upper_breakthrough_co",
         ],
         "expected_cooldown_counter": 0,
         "expected_history": [
@@ -326,6 +344,8 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
@@ -336,18 +356,24 @@ handle_test_cases: List[Dict[str, Any]] = [
             tp=100.41,
         ),
         "expected_deposit": 1000,
-        "expected_desicion_action": MarketAction.OPEN,
-        "expected_desicion_order": Order(
-            action=CandleAction.SELL,
-            entry=101.1,
-            volume=3.676,
-        ),
-        "expected_desicion_TPSL": TPSL(
-            volume=3.68,
-            sl=101.78,
-            tp=100.41,
-        ),
-        "expected_desicion_report": Report(),
+        "expected_desicions": [
+            Decision(
+                action=MarketAction.OPEN,
+                order=Order(
+                    action=CandleAction.SELL,
+                    order_type=OrderType.MARKET,
+                    is_triggered=True,
+                    entry=101.1,
+                    volume=3.676,
+                ),
+                tpsl=TPSL(
+                    volume=3.68,
+                    sl=101.78,
+                    tp=100.41,
+                ),
+                report=Report(),
+            )
+        ],
     },
     {
         "name": "4. Not_ready -> initial_upper_breakthrough. Background is counter-directional",
@@ -426,17 +452,22 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_lower_edge": 100.4,
         "expected_states": [
             "not_ready",
-            "initial_upper_breakthrough",
+            "initial_upper_breakthrough_counter",
         ],
         "expected_cooldown_counter": 0,
         "expected_history": [],
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 1000,
-        "expected_desicion_action": MarketAction.HOLD,
-        "expected_desicion_order": Order(),
-        "expected_desicion_TPSL": TPSL(),
-        "expected_desicion_report": Report(),
+        "expected_desicions": [
+            Decision(
+                engine_id="",
+                action=MarketAction.HOLD,
+                order=Order(),
+                tpsl=TPSL(),
+                report=Report(),
+            )
+        ],
     },
     {
         "name": "5. Not_ready -> initial_upper_breakthrough -> idle_inside. Candle went back. Background is counter-directional",
@@ -523,11 +554,11 @@ handle_test_cases: List[Dict[str, Any]] = [
         "lower_edge": 100.4,
         "margin":0.05,
         "expectations": [],
-        "expected_higher_edge": 101,
+        "expected_higher_edge": 101.1,
         "expected_lower_edge": 100.4,
         "expected_states": [
             "not_ready",
-            "initial_upper_breakthrough",
+            "initial_upper_breakthrough_counter",
             "idle_inside",
         ],
         "expected_cooldown_counter": 0,
@@ -535,10 +566,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 1000,
-        "expected_desicion_action": MarketAction.HOLD,
-        "expected_desicion_order": Order(),
-        "expected_desicion_TPSL": TPSL(),
-        "expected_desicion_report": Report(),
+        "expected_desicions": [
+            Decision(
+                engine_id="",
+                action=MarketAction.HOLD,
+                order=Order(),
+                tpsl=TPSL(),
+                report=Report(),
+            )
+        ],
     },
     {
         "name": "6. Not_ready -> initial_upper_breakthrough -> upper_consolidation. Background is co-directional",
@@ -654,11 +690,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=False,
                 entry=101.26,
                 volume=6.1,
             ),
@@ -671,10 +711,12 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_deposit": 1000,
         "expected_desicion_action": MarketAction.OPEN,
         "expected_desicion_order": Order(
-            action=CandleAction.SELL,
-            entry=101.26,
-            volume=6.1,
-        ),
+                action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=False,
+                entry=101.26,
+                volume=6.1,
+            ),
         "expected_desicion_TPSL": TPSL(
             volume=9.77,
             sl=101.66,
@@ -919,13 +961,17 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
                 entry=101.1,
                 volume=3.68,
+                is_triggered=True
             ),
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
                 entry=101.26,
                 volume=6.1,
+                is_triggered=True,
             ),
         ],
         "expected_TPSL": TPSL(
@@ -1052,10 +1098,12 @@ handle_test_cases: List[Dict[str, Any]] = [
         ],
         "expected_orders": [
                 Order(
-                action=CandleAction.SELL,
-                entry=101,
-                volume=4.31,
-            ),
+                    action=CandleAction.SELL,
+                    order_type=OrderType.MARKET,
+                    is_triggered=True,
+                    entry=101,
+                    volume=4.31,
+                ),
         ],
         "expected_TPSL": TPSL(
             volume=4.31,
@@ -1182,6 +1230,8 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
                 Order(
                     action=CandleAction.SELL,
+                    order_type=OrderType.MARKET,
+                    is_triggered=True,
                     entry=101.1,
                     volume=3.68,
                 ),
@@ -1307,7 +1357,7 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 997.5,
-        "expected_desicion_action": MarketAction.HOLD,
+        "expected_desicion_action": MarketAction.CLOSE,
         "expected_desicion_order": Order(),
         "expected_desicion_TPSL": TPSL(),
         "expected_desicion_report": Report(
@@ -1340,6 +1390,8 @@ handle_test_cases: List[Dict[str, Any]] = [
             orders=[
                 Order(
                     action=CandleAction.SELL,
+                    order_type=OrderType.MARKET,
+                    is_triggered=True,
                     entry=101.1,
                     volume=3.68,
                 ),
@@ -1487,6 +1539,8 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
@@ -1658,11 +1712,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=False,
                 entry=101.31,
                 volume=5.75,
             ),
@@ -1676,6 +1734,8 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_desicion_action": MarketAction.OPEN,
         "expected_desicion_order": Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=False,
                 entry=101.31,
                 volume=5.75,
             ),
@@ -1862,11 +1922,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=False,
                 entry=101.31,
                 volume=5.75,
             ),
@@ -1880,6 +1944,8 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_desicion_action": MarketAction.OPEN,
         "expected_desicion_order": Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=False,
                 entry=101.31,
                 volume=5.75,
             ),
@@ -2087,11 +2153,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=True,
                 entry=101.31,
                 volume=5.75,
             ),
@@ -2304,11 +2374,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=True,
                 entry=101.31,
                 volume=5.75,
             ),
@@ -2541,11 +2615,15 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.MARKET,
+                is_triggered=True,
                 entry=101.1,
                 volume=3.68,
             ),
             Order(
                 action=CandleAction.SELL,
+                order_type=OrderType.LIMIT,
+                is_triggered=True,
                 entry=101.31,
                 volume=5.75,
             ),
@@ -2734,7 +2812,7 @@ handle_test_cases: List[Dict[str, Any]] = [
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 997.56,
-        "expected_desicion_action": MarketAction.HOLD,
+        "expected_desicion_action": MarketAction.CLOSE,
         "expected_desicion_order": Order(),
         "expected_desicion_TPSL": TPSL(),
         "expected_desicion_report": Report(
@@ -2806,12 +2884,16 @@ handle_test_cases: List[Dict[str, Any]] = [
             ],
             orders=[
                 Order(
-                action=CandleAction.SELL,
-                entry=101.1,
-                volume=3.68,
-            ),
+                    action=CandleAction.SELL,
+                    order_type=OrderType.MARKET,
+                    is_triggered=True,
+                    entry=101.1,
+                    volume=3.68,
+                ),
                 Order(
                     action=CandleAction.SELL,
+                    order_type=OrderType.LIMIT,
+                    is_triggered=True,
                     entry=101.31,
                     volume=5.75,
                 ),
@@ -2825,7 +2907,7 @@ handle_test_cases: List[Dict[str, Any]] = [
         ),
     },
     {
-        "name": "18. Not_ready -> initial_upper_breakthrough -> initial_on_full_off_downtrend -> subsequent_upper_breakthrough -> initial_on_full_on_downtrend -> cooldown. SL triggered",
+        "name": "19. Not_ready -> initial_upper_breakthrough -> initial_on_full_off_downtrend -> subsequent_upper_breakthrough -> initial_on_full_on_downtrend -> cooldown. TP triggered",
         "initial_trade_units": [
             Trade_unit(
                 candle=Candle(
@@ -2990,14 +3072,14 @@ handle_test_cases: List[Dict[str, Any]] = [
             "subsequent_upper_breakthrough",
             "upper_consolidation",
             "initial_on_full_on_downtrend",
-            "cooldown",
+            "finish",
         ],
-        "expected_cooldown_counter": 4,
+        "expected_cooldown_counter": 0,
         "expected_history": [],
         "expected_orders": [],
         "expected_TPSL": TPSL(),
         "expected_deposit": 1005.17,
-        "expected_desicion_action": MarketAction.HOLD,
+        "expected_desicion_action": MarketAction.CLOSE,
         "expected_desicion_order": Order(),
         "expected_desicion_TPSL": TPSL(),
         "expected_desicion_report": Report(
@@ -3067,17 +3149,21 @@ handle_test_cases: List[Dict[str, Any]] = [
                     close_time=datetime(2025, 1, 1, 0, 50),
                 ),
             ],
-            orders=[
-                Order(
-                action=CandleAction.SELL,
-                entry=101.1,
-                volume=3.68,
-            ),
-                Order(
-                    action=CandleAction.SELL,
-                    entry=101.31,
-                    volume=5.75,
-                ),
+                orders=[
+                    Order(
+                        action=CandleAction.SELL,
+                        order_type=OrderType.MARKET,
+                        is_triggered=True,
+                        entry=101.1,
+                        volume=3.68,
+                    ),
+                    Order(
+                        action=CandleAction.SELL,
+                        order_type=OrderType.LIMIT,
+                        is_triggered=True,
+                        entry=101.31,
+                        volume=5.75,
+                    ),
             ],
             tpsl=TPSL(
                 volume=9.42,
@@ -5616,7 +5702,6 @@ handle_test_cases: List[Dict[str, Any]] = [
 )
 def test_trade_engine_flat(case):
     repo = cast(Repository, flexmock())
-    plotter = Plotter("data/candles/BTCUSDT/output")
 
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.INFO)
@@ -5680,36 +5765,12 @@ def test_trade_engine_flat(case):
     )
 
     states = []
-    num = 0
     for trade_unit in case["initial_trade_units"]:
-        output = trade_engine_flat.handle_first(trade_unit)
-        if len(output.report.candles) > 0:
-            # plotter.plot_full(
-            #    candles=output.report.candles,
-            #    spread=trade_unit.spread,
-            #    order=output.report.order,
-            #    folder_name="",
-            #    file_name=str(num),
-            #    reason=output.report.reason,
-            # )
-            num += 1
-            trade_engine_flat.parameters_store.clear_report()
-            trade_engine_flat.parameters_store.orders_reset()
+        trade_engine_flat.handle_first(trade_unit)
 
         add(states, cast(str,trade_engine_flat.current_state_value))
 
-    output = trade_engine_flat.handle_first(case["trade_unit"])
-    if len(output.report.candles) > 0:
-        # plotter.plot_full(
-        #    candles=output.report.candles,
-        #    spread=case["trade_unit"].spread,
-        #    order=output.report.order,
-        #    folder_name="",
-        #    file_name=str(num),
-        #    reason=output.report.reason,
-        # )
-        trade_engine_flat.parameters_store.clear_report()
-        trade_engine_flat.parameters_store.orders_reset()
+    decisions = trade_engine_flat.handle_first(case["trade_unit"])
 
     add(states, cast(str,trade_engine_flat.current_state_value))
 
@@ -5726,9 +5787,10 @@ def test_trade_engine_flat(case):
 
     for idx,order in enumerate(trade_engine_flat.parameters_store.orders()):
         assert order.action == case["expected_orders"][idx].action
+        assert order.order_type == case["expected_orders"][idx].order_type
+        assert order.is_triggered == case["expected_orders"][idx].is_triggered
         assert round(order.volume,2) == round(case["expected_orders"][idx].volume,2)
         assert round(order.entry,2) == round(case["expected_orders"][idx].entry,2)
-
 
     assert round(trade_engine_flat.parameters_store.tpsl().volume, 2) == round(
         case["expected_TPSL"].volume, 2
@@ -5751,46 +5813,51 @@ def test_trade_engine_flat(case):
         case["expected_lower_edge"], 2
     )
 
-    assert output.action == case["expected_desicion_action"]
+    for idx,decision in enumerate(decisions):
+        assert decision.action == case["expected_desicions"][idx].action
 
-    assert output.order.action == case["expected_desicion_order"].action
-    assert round(output.order.entry, 2) == round(
-        case["expected_desicion_order"].entry, 2
-    )
-    assert round(output.order.volume, 2) == round(
-        case["expected_desicion_order"].volume, 2
-    )
-
-    assert round(output.tpsl.volume, 2) == round(
-        case["expected_desicion_TPSL"].volume, 2
-    )
-    assert round(output.tpsl.sl, 2) == round(
-        case["expected_desicion_TPSL"].sl, 2
-    )
-    assert round(output.tpsl.tp, 2) == round(
-        case["expected_desicion_TPSL"].tp, 2
-    )
-
-    assert output.report.candles == case["expected_desicion_report"].candles
-
-    for idx,order in enumerate(output.report.orders):
-        assert order.action == case["expected_desicion_report"].orders[idx].action
-        assert round(order.entry, 2) == round(
-            case["expected_desicion_report"].orders[idx].entry, 2
+        assert decision.order.action == case["expected_desicions"][idx].order.action
+        assert decision.order.order_type == case["expected_desicions"][idx].order.order_type
+        assert decision.order.is_triggered == case["expected_desicions"][idx].order.is_triggered
+        assert round(decision.order.entry, 2) == round(
+            case["expected_desicions"][idx].order.entry, 2
         )
-        assert round(order.volume, 2) == round(
-            case["expected_desicion_report"].orders[idx].volume, 2
+        assert round(decision.order.volume, 2) == round(
+            case["expected_desicions"][idx].order.volume, 2
         )
-    assert round(output.report.tpsl.volume, 2) == round(
-        case["expected_desicion_report"].tpsl.volume, 2
-    )
-    assert round(output.report.tpsl.sl, 2) == round(
-        case["expected_desicion_report"].tpsl.sl, 2
-    )
-    assert round(output.report.tpsl.tp, 2) == round(
-        case["expected_desicion_report"].tpsl.tp, 2
-    )
-    assert output.report.reason == case["expected_desicion_report"].reason
+
+        assert round(decision.tpsl.volume, 2) == round(
+            case["expected_desicions"][idx].tpsl.volume, 2
+        )
+        assert round(decision.tpsl.sl, 2) == round(
+            case["expected_desicions"][idx].tpsl.sl, 2
+        )
+        assert round(decision.tpsl.tp, 2) == round(
+            case["expected_desicions"][idx].tpsl.tp, 2
+        )
+
+        assert decision.report.candles == case["expected_desicions"][idx].report.candles
+
+        for idx,order in enumerate(decision.report.orders):
+            assert order.action == case["expected_desicions"][idx].report.orders[idx].action
+            assert order.order_type == case["expected_desicions"][idx].report.orders[idx].order_type
+            assert order.is_triggered == case["expected_desicions"][idx].report.orders[idx].is_triggered
+            assert round(order.entry, 2) == round(
+                case["expected_desicions"][idx].report.orders[idx].entry, 2
+            )
+            assert round(order.volume, 2) == round(
+                case["expected_desicions"][idx].report.orders[idx].volume, 2
+            )
+        assert round(decision.report.tpsl.volume, 2) == round(
+            case["expected_desicions"][idx].report.tpsl.volume, 2
+        )
+        assert round(decision.report.tpsl.sl, 2) == round(
+            case["expected_desicions"][idx].report.tpsl.sl, 2
+        )
+        assert round(decision.report.tpsl.tp, 2) == round(
+            case["expected_desicions"][idx].report.tpsl.tp, 2
+        )
+        assert decision.report.reason == case["expected_desicions"][idx].report.reason
 
 
 def add(states: List[str], state: str) -> None:
